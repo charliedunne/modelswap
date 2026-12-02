@@ -1,0 +1,11 @@
+# Secrets / local config
+.env
+windows/config.json
+
+# Python
+__pycache__/
+
+# Node / build
+node_modules/
+dist/
+*.log

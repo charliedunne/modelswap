@@ -1,0 +1,22 @@
+{
+  "name": "opencode-modelswap",
+  "version": "0.1.0",
+  "description": "OpenCode plugin that swaps the model loaded in a remote llama-server whenever you pick a model via /models. The Windows control service is the source of truth: every .bat in its models dir becomes a selectable model.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.5.0"
+  }
+}

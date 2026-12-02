@@ -1,0 +1,41 @@
+# Model launchers (`models/`)
+
+One `.bat` file per model configuration. **The filename (without `.bat`) is the
+OpenCode model id** — that is how the control service and the plugin find it.
+Every non-underscore `.bat` in the models directory automatically becomes a
+selectable entry in OpenCode's `/models` list (dynamic discovery); delete a bat
+and its model disappears.
+
+> **The Windows box's models directory is the source of truth.** This folder in
+> the repo holds only `_template.bat` and this documentation — your real bats
+> live on the box (e.g. `C:\AI\modelswap\windows\models\`) and are never read
+> from this repo by the plugin or the service.
+
+## Conventions
+
+- **Relative paths** — each bat runs with its own folder as the working
+  directory; reference the llama-server binary dir and `_models\` relative to
+  it. Different configs may use different llama-server versions, so each bat is
+  self-contained.
+- **`--host 0.0.0.0`** — required. The service probes `127.0.0.1:8080` for
+  readiness; a specifically-bound IP (e.g. `192.168.x.x`) is not reachable over
+  loopback on Windows, so the service would never see the server come up.
+- **Foreground only** — run `llama-server.exe …` directly. Do **not** wrap it in
+  `start`; the control service stops the model by killing this process tree.
+- **Port stays `8080`** — readiness is detected by probing `http://127.0.0.1:8080/health`.
+- **Unique `--alias` per bat** — llama-server reports the alias as the model name at
+  `/v1/models`; the plugin verifies after each swap that the *exact* expected model
+  loaded. Never reuse an alias across bats.
+- **Files starting with `_` are ignored** (this is how `_template.bat` stays out of
+  the model list).
+
+## Metadata parsed from each bat
+
+The control service parses every bat for `GET /models`:
+
+| Flag | Field | Notes |
+|---|---|---|
+| `--ctx-size N` or `-c N` | `ctxSize` | becomes the OpenCode context limit |
+| `--n-predict N` | `output` | default 8192 when absent |
+| `--mmproj …` (presence) | `vision` | informational |
+| `--alias NAME` | `alias` | display name + exact-model verification |

@@ -1,0 +1,9 @@
+{
+  "port": 8790,
+  "models_dir": "C:\\modelswap\\models",
+  "token": "REPLACE_WITH_MODELSWAP_TOKEN",
+  "health_url": "http://127.0.0.1:8080/health",
+  "default_model": null,
+  "ready_timeout_s": 300,
+  "poll_interval_s": 1.0
+}
