@@ -22,11 +22,16 @@
  *     this host can therefore only use host-realm features: keymap commands,
  *     dialogs and toasts — which is what this file uses. If a future host
  *     makes slot rendering realm-safe, the footer can be added back.
+ *   - Options: the host does not forward `plugins[].options` to the TUI part
+ *     (context.options arrives empty on OpenCode 2.3.x). This file prefers
+ *     the host-provided options and otherwise reads this plugin's own
+ *     plugins[].options entry from opencode.json (see readSelfOptions).
  */
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Plugin } from "@opencode/plugin/tui";
 
 // ---------------------------------------------------------------------------
@@ -91,6 +96,36 @@ function readTokenFile(path: string): string | null {
   return null;
 }
 
+/**
+ * Read this plugin's own plugins[].options entry from opencode.json.
+ *
+ * The host does not pass `plugins[].options` to the TUI part of a plugin
+ * (context.options arrives empty on OpenCode 2.3.x), so fall back to reading
+ * the file the server part reads. Match the entry whose package resolves to
+ * this plugin's own directory; if nothing matches and there is exactly one
+ * entry carrying options, use that entry.
+ */
+function readSelfOptions(configPath: string): Partial<TuiOptions> {
+  try {
+    const text = readFileSync(configPath, "utf-8");
+    const data = JSON.parse(text.replace(/,\s*([}\]])/g, "$1")) as {
+      plugins?: Array<{ package?: string; options?: Partial<TuiOptions> }>;
+    };
+    const selfRoot = normalize(dirname(dirname(fileURLToPath(import.meta.url))));
+    for (const entry of data.plugins ?? []) {
+      const pkg = entry.package;
+      if (!pkg) continue;
+      const resolved = pkg.startsWith("/") ? normalize(pkg) : normalize(join(dirname(configPath), pkg));
+      if (resolved === selfRoot) return entry.options ?? {};
+    }
+    const withOptions = (data.plugins ?? []).filter((e) => e.options && Object.keys(e.options).length > 0);
+    if (withOptions.length === 1) return withOptions[0].options ?? {};
+  } catch {
+    /* ignore — caller falls back to defaults */
+  }
+  return {};
+}
+
 /** Read the managed provider's options.baseURL from opencode.json. Null on failure. */
 function readProviderBaseUrl(configPath: string, providerID: string): string | null {
   try {
@@ -115,13 +150,10 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export default Plugin.define({
   id: "modelswap.tui",
   setup(context) {
-    // DEBUG: startup probe — remove once the plugin load path is confirmed.
-    try {
-      context.ui.toast.show({ title: "ModelSwap", message: "TUI plugin loaded", variant: "success" });
-    } catch {
-      /* non-fatal */
-    }
-    const opts = (context.options ?? {}) as TuiOptions;
+    const configPath = join(homedir(), ".config/opencode/opencode.json");
+    // Prefer the host-provided options; on hosts that do not forward them,
+    // read the plugin's own plugins[].options entry from opencode.json.
+    const opts = { ...readSelfOptions(configPath), ...((context.options ?? {}) as TuiOptions) } as TuiOptions;
     const controlUrl = (opts.controlUrl ?? "").replace(/\/+$/, "");
     if (!controlUrl) return; // server part logs the missing-option warning
 
@@ -222,7 +254,8 @@ export default Plugin.define({
 
     // -- Keymap layer (slash commands) ----------------------------------------
 
-    context.keymap.layer(() => ({
+    try {
+      context.keymap.layer(() => ({
       mode: "global",
       priority: 10,
       commands: [
@@ -292,5 +325,14 @@ export default Plugin.define({
       ],
       bindings: ["modelswap.swap", "modelswap.status"],
     }));
+    } catch (err) {
+      try {
+        context.ui.toast.show({
+          title: "ModelSwap",
+          message: `layer failed: ${err instanceof Error ? err.message : String(err)}`,
+          variant: "error",
+        });
+      } catch { /* non-fatal */ }
+    }
   },
 });

@@ -163,6 +163,13 @@ keymap commands, dialogs and toasts — which is exactly what the TUI part uses.
 If a future host makes slot rendering realm-safe, the footer can be added
 back (see PLAN.md change log).
 
+Options: the host does **not** forward `plugins[].options` to the TUI part
+(`context.options` arrives empty on OpenCode 2.3.x). The TUI part prefers
+any host-provided options and otherwise reads this plugin's own
+`plugins[].options` entry from opencode.json at setup time, so the same
+`controlUrl`/`tokenFile` entry that wires the server part also wires the
+TUI part.
+
 ## CLI
 
 `bin/modelswap-swap.sh` is a standalone bash workhorse (curl + jq) for

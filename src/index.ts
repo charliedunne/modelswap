@@ -205,8 +205,8 @@ export async function createModelSwap(options: Options, ctx: PluginContext): Pro
 
   // Provider endpoint OpenCode uses for chat; target of the direct readiness
   // probe when the control service's own (loopback) probe is blind to the server.
-  const staticConfigPath = options.staticConfigPath ?? join(homedir(), ".config", "opencode", "opencode.json");
-  const providerBaseUrl = (options.providerBaseUrl ?? readProviderBaseUrl(staticConfigPath, providerID)) ?? null;
+  const staticConfig = options.staticConfigPath ?? join(homedir(), ".config", "opencode", "opencode.json");
+  const providerBaseUrl = (options.providerBaseUrl ?? readProviderBaseUrl(staticConfig, providerID)) ?? null;
 
   // Token resolution: explicit option > env var > token file.
   let token = options.token ?? process.env.MODELSWAP_TOKEN ?? null;
@@ -510,9 +510,9 @@ export async function createModelSwap(options: Options, ctx: PluginContext): Pro
 
   // Static rescue seed: models from opencode.json, published until the first
   // successful discovery so /models is never empty (e.g. box down at startup).
-  const staticModels = readStaticModels(staticConfigPath, providerID);
+  const staticModels = readStaticModels(staticConfig, providerID);
   if (staticModels.length > 0) {
-    log(`rescue seed: ${staticModels.length} static model(s) from ${staticConfigPath}`);
+    log(`rescue seed: ${staticModels.length} static model(s) from ${staticConfig}`);
   }
 
   // Publish the model inventory. After the first successful discovery the
