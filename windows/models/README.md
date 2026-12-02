@@ -7,9 +7,10 @@ selectable entry in OpenCode's `/models` list (dynamic discovery); delete a bat
 and its model disappears.
 
 > **The Windows box's models directory is the source of truth.** This folder in
-> the repo holds only `_template.bat` and this documentation — your real bats
-> live on the box (e.g. `C:\AI\modelswap\windows\models\`) and are never read
-> from this repo by the plugin or the service.
+> the repo holds only documentation and underscore-prefixed examples
+> (`_template.bat`, `_example_*.bat`) — your real bats live on the box
+> (e.g. `C:\AI\modelswap\windows\models\`) and are never read from this repo by
+> the plugin or the service.
 
 ## Conventions
 
@@ -17,9 +18,11 @@ and its model disappears.
   directory; reference the llama-server binary dir and `_models\` relative to
   it. Different configs may use different llama-server versions, so each bat is
   self-contained.
-- **`--host 0.0.0.0`** — required. The service probes `127.0.0.1:8080` for
+- **`--host 0.0.0.0`** — recommended. The service probes `127.0.0.1:8080` for
   readiness; a specifically-bound IP (e.g. `192.168.x.x`) is not reachable over
-  loopback on Windows, so the service would never see the server come up.
+  loopback on Windows, so the service would report `serverUp: false`. The
+  plugin's direct readiness probe copes with that, but an accurate `/status` is
+  nicer.
 - **Foreground only** — run `llama-server.exe …` directly. Do **not** wrap it in
   `start`; the control service stops the model by killing this process tree.
 - **Port stays `8080`** — readiness is detected by probing `http://127.0.0.1:8080/health`.

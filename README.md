@@ -9,6 +9,7 @@ a selectable OpenCode model** — the server is the source of truth, no static m
 opencode (/models pick) ──event──► ModelSwap plugin ──POST /swap──► control service (Windows :8790)
         ▲                                                        │ taskkill old llama-server
         │                                                        ▼ run <model>.bat detached
+        ├── chat + direct readiness probe ──────────────► llama-server (:8080)
         └──────────── ctx.provider.transform ◄── GET /models ◄── poll :8080/health until ready
 ```
 
@@ -45,8 +46,10 @@ opencode (/models pick) ──event──► ModelSwap plugin ──POST /swap�
     - Use paths relative to the models folder (the service runs each bat with
       that folder as its working directory); different configs may use different
       llama-server versions, so each bat is self-contained.
-    - Always bind `--host 0.0.0.0` — a specifically-bound IP breaks the
-      service's loopback readiness probes on Windows.
+    - Bind `--host 0.0.0.0` (recommended): the service probes `127.0.0.1:8080`,
+      so a specifically-bound IP makes it report `serverUp: false`. The plugin's
+      direct readiness probe copes with that, but an accurate `/status` is nicer
+      (see "Direct readiness probe" below).
    - Give each bat a **unique** `--alias` — it is what `/v1/models` reports and what
      the plugin verifies after each swap. It also becomes the model's display name.
    - Files starting with `_` are ignored by the service (use for templates).
@@ -133,6 +136,38 @@ the provider endpoint OpenCode itself uses for chat (`GET {baseURL}/models`) and
 treats a matching alias as ready — no swap, no stall. Set `providerBaseUrl` to
 override where that probe goes (by default it is read from
 `provider.<providerID>.options.baseURL` in opencode.json).
+
+## TUI integration
+
+The plugin ships a TUI part (`./tui` export, loaded automatically next to the
+server part). It talks to the same control service and adds:
+
+- **Footer status line** — `modelswap: <active> ✓` (ready),
+  `modelswap: swapping → <active>…` (in flight), `modelswap: offline`
+  (service unreachable). Polls `/status` every 5 s; when the service can't
+  confirm the server it falls back to a direct probe of the provider endpoint,
+  so a loopback-blind service never shows a false ✗.
+- **`/swap [model]`** — request a swap from the prompt. With no argument it
+  opens a picker dialog listing every managed model (alias · ctx · vision).
+  It waits until the exact alias is verified loaded (service `/status` or
+  direct probe) and reports via toast.
+- **`/ms-status`** — detailed status dialog: service state, active model,
+  loaded alias, plus what llama-server reports directly.
+
+## CLI
+
+`bin/modelswap-swap.sh` is a standalone bash workhorse (curl + jq) for
+terminals — it works even when OpenCode is down:
+
+```sh
+modelswap-swap.sh --list              # managed models (name, alias, ctx, vision)
+modelswap-swap.sh --status            # service state + what llama-server serves
+modelswap-swap.sh <model-id>          # swap and wait until the alias is verified
+```
+
+Configuration via environment overrides: `MODELSWAP_CONTROL_URL`,
+`MODELSWAP_TOKEN_FILE` (KEY=VALUE file with `MODELSWAP_TOKEN`),
+`MODELSWAP_BASE_URL` (direct-probe target), `MODELSWAP_READY_TIMEOUT_S`.
 
 ## Development
 

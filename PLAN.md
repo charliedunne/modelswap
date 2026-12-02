@@ -14,7 +14,7 @@
 5. Tick `- [x]` as each item is genuinely done and verified.
 6. If you hit an issue that changes the design, **update this file first** (edit the affected section + add a row to the **Change log**), then continue.
 
-Status: `IN PROGRESS` — Phase 3 + 3b **done locally** (readiness gate redesigned to passthrough-default, static rescue seed, manual-start skip, direct readiness probe for loopback-blind services; service W2; plugin live with 7 models discovered). Next: user E2E retest (swap / box-down rescue / manual-start).
+Status: `COMPLETE` — Phases 0–4 done. System live on the LAN, E2E verified (user-confirmed), published as private GitHub repo `charliedunne/modelswap`. Phase 4 polish committed: TUI status line + `/swap` + `/ms-status`, CLI script, README/example-bat docs.
 
 ---
 
@@ -270,10 +270,10 @@ modelswap/
 - [x] Re-register plugin in `~/.config/opencode/opencode.json` (`plugins[0].package=/home/cavt/modelswap`, token via `tokenFile`; hot-reloaded 14:57 UTC, discovery live: 7 models)
 - [x] End-to-end retest (2026-12-02, user confirmed): swap works with no stall after P5; box-down rescue visible+usable (P4); manual-start no-swap (smoke test 6 + live)
 
-### Phase 4 — Polish (optional)
-- [ ] `/swap` manual command
-- [ ] TUI status line
-- [ ] README polish + example bats committed as templates
+### Phase 4 — Polish (2026-12-02, done)
+- [x] `/swap` manual command — native TUI slash command (`src/tui.tsx`, no agent turn) + `bin/modelswap-swap.sh` terminal workhorse (`--list` / `--status` / swap-and-wait with the same service→probe verification precedence as the gate)
+- [x] TUI status line — `home.footer.status` slot, 5 s poll, direct-probe fallback so a loopback-blind service never shows a false ✗; plus `/ms-status` detail dialog. Verified live in the user's TUI (footer + slash completion both working)
+- [x] README polish + example bats committed as templates (`_example_vision_model.bat`, `_example_text_model.bat` — underscore prefix = ignored by discovery)
 
 ### Windows deployment checklist
 - [ ] Copy `windows/` to the Windows box
@@ -304,3 +304,4 @@ modelswap/
 | 2026-12-02 | Repo layout: dropped the synced live bats from `windows/models/` — the Windows models_dir is the single source of truth and a repo copy can only drift (aliases already drifted twice). Kept `_template.bat` (bakes in `--host 0.0.0.0`) + docs; W1 becomes a local PowerShell fix on the box instead of a repo sync round-trip. | User proposal, agreed: the runtime never reads the repo bats |
 | 2026-12-02 | **Field regression A — fix (P5):** gate's direct readiness probe. When `/status` can't confirm the server (service probes loopback while llama-server binds a LAN IP), the gate probes `GET {providerBaseUrl}/models` — the same endpoint OpenCode uses for chat — and treats a matching alias as ready: pre-swap skip + per-poll-iteration fallback. New `providerBaseUrl` option (default: read from opencode.json). Smoke tests 10–13 (blind service → ready in 7 ms without swap; blind-service swap verified via probe; timeout passthrough no-abort; strict throw). W1 host change no longer needed (resolved by design); only the alias-typo fix remains optional. | Log forensics: today's two dead prompts (13:54, 14:11) were thrown by the *old* gate code (both throw paths now gone; zero drain failures since the 15:07 passthrough deploy) — so prompt-death was already fixed by P1–P3, and the remaining defect was the 180 s stall. Live proof at 16:05 UTC: `/status` reports `serverUp:false state:error` while LAN `/v1/models` serves `Qwen3.8-112Kt_no_vision` — exactly the case P5 handles |
 | 2026-12-02 | **E2E retest passed** (user confirmed): swap works with no stall after P5; box-down rescue and manual-start verified earlier. `uncesored` alias typo fixed on the box → W1 fully closed. Repo scrubbed of secrets (Pushover creds removed from PLAN.md) and published as private GitHub repo `modelswap`. | Field validation of Phase 3b complete; repo made push-ready per user request |
+| 2026-12-02 | **Phase 4 polish:** TUI part (`src/tui.tsx`, `./tui` export): footer status line (5 s poll, service→probe precedence so a loopback-blind service never shows a false ✗), `/swap [model]` native slash command (picker dialog + wait-for-alias-verified with toasts), `/ms-status` detail dialog. CLI `bin/modelswap-swap.sh` (`--list`/`--status`/swap-and-wait, same verification precedence as the gate). README: TUI + CLI sections, two `_example_*.bat` templates, `--host 0.0.0.0` downgraded from must to recommended (P5 made it non-blocking). | User requested polish after E2E; TUI verified live in the user's terminal (footer line + `/swap` slash completion both working on OpenCode 2.3.2) |
