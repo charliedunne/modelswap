@@ -11,12 +11,25 @@
  *
  * Design rules mirror the server part: never crash the TUI; every I/O call is
  * wrapped in try/catch and degrades to a dimmed "offline" line.
+ *
+ * Notes on implementation (OpenCode 2.3.x hosts):
+ *   - No JSX syntax is used anywhere. The host transpiles this file with Bun;
+ *     its default TSX transform resolves the `react/jsx-runtime` module,
+ *     which is not installed, so a `.tsx` file fails to import and every
+ *     feature disappears. The footer element is built by calling `jsx()`
+ *     directly, which needs no transform pass and no `react` dependency.
+ *   - No solid-js signals are used either. Slot claims are rendered by the
+ *     host realm (`createComponent` in the host's Solid root) exactly once per
+ *     claim creation, so a signal written here is never tracked there — the
+ *     footer would render its initial value and never update. Instead, every
+ *     poll tick that changes the status disposes the previous claim and
+ *     registers a new one whose closure captures the current string.
  */
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createSignal } from "solid-js";
+import { jsx } from "@opentui/solid/jsx-runtime";
 import { Plugin } from "@opencode/plugin/tui";
 
 // ---------------------------------------------------------------------------
@@ -98,6 +111,8 @@ function readProviderBaseUrl(configPath: string, providerID: string): string | n
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+type Tone = "ok" | "busy" | "bad";
+
 // ---------------------------------------------------------------------------
 // Plugin
 // ---------------------------------------------------------------------------
@@ -150,13 +165,29 @@ export default Plugin.define({
 
     // -- Footer status line --------------------------------------------------
 
-    type Tone = "ok" | "busy" | "bad";
-    const [line, setLine] = createSignal("modelswap: …");
-    const [tone, setTone] = createSignal<Tone>("busy");
-
     const theme = context.theme as { text?: { base?: string; muted?: string } };
     const fgBase = theme.text?.base;
     const fgMuted = theme.text?.muted ?? fgBase;
+
+    let lastLine = "";
+    let lastTone: Tone = "busy";
+    let slotUnregister: (() => void) | null = null;
+
+    /** Replace the footer claim after a status change (see file header). */
+    function publishStatus(line: string, tone: Tone): void {
+      if (line === lastLine && tone === lastTone) return;
+      lastLine = line;
+      lastTone = tone;
+      const fg = tone === "ok" ? fgBase : fgMuted;
+      if (slotUnregister) {
+        slotUnregister();
+        slotUnregister = null;
+      }
+      slotUnregister = context.ui.slot({
+        append: "home.footer.status",
+        render: () => jsx("text", { fg, children: line }),
+      });
+    }
 
     /** Alias of a managed model per GET /models. Null when it can't be read. */
     async function aliasFor(name: string): Promise<string | null> {
@@ -175,8 +206,7 @@ export default Plugin.define({
       try {
         const st = (await api("GET", "/status")) as Status;
         if (st.state === "loading") {
-          setLine(`modelswap: swapping → ${st.active ?? "?"}…`);
-          setTone("busy");
+          publishStatus(`modelswap: swapping → ${st.active ?? "?"}…`, "busy");
         } else {
           // What is the server actually serving? The service's own view first,
           // then a direct probe — same precedence as the gate, so a
@@ -185,28 +215,22 @@ export default Plugin.define({
           if (!loaded) loaded = await probeLoaded();
           const alias = st.active ? await aliasFor(st.active) : null;
           if (loaded && (!alias || loaded === alias)) {
-            setLine(`modelswap: ${st.active ?? loaded} ✓`);
-            setTone("ok");
+            publishStatus(`modelswap: ${st.active ?? loaded} ✓`, "ok");
           } else if (st.state === "error") {
-            setLine(`modelswap: ${st.active ?? "service"} ✗`);
-            setTone("bad");
+            publishStatus(`modelswap: ${st.active ?? "service"} ✗`, "bad");
           } else if (loaded) {
-            setLine(`modelswap: ${loaded}`);
-            setTone("busy");
+            publishStatus(`modelswap: ${loaded}`, "busy");
           } else {
-            setLine(st.active ? `modelswap: ${st.active}` : "modelswap: idle");
-            setTone("busy");
+            publishStatus(st.active ? `modelswap: ${st.active}` : "modelswap: idle", "busy");
           }
         }
       } catch {
         // Service unreachable — the server itself may still be up.
         const loaded = await probeLoaded();
         if (loaded) {
-          setLine(`modelswap: ${loaded} (service offline)`);
-          setTone("busy");
+          publishStatus(`modelswap: ${loaded} (service offline)`, "busy");
         } else {
-          setLine("modelswap: offline");
-          setTone("bad");
+          publishStatus("modelswap: offline", "bad");
         }
       } finally {
         refreshing = false;
@@ -215,13 +239,6 @@ export default Plugin.define({
 
     const timer = setInterval(refresh, 5_000);
     void refresh();
-
-    context.ui.slot({
-      append: "home.footer.status",
-      render: () => (
-        <text fg={tone() === "ok" ? fgBase : fgMuted}>{line()}</text>
-      ),
-    });
 
     // -- /swap ----------------------------------------------------------------
 
@@ -235,15 +252,13 @@ export default Plugin.define({
         /* probe fallback disabled when the inventory can't be read */
       }
 
-      setLine(`modelswap: swapping → ${model}…`);
-      setTone("busy");
+      publishStatus(`modelswap: swapping → ${model}…`, "busy");
       context.ui.toast.show({ title: "ModelSwap", message: `Swapping to ${model}…`, variant: "info" });
 
       try {
         await api("POST", "/swap", { model });
       } catch (err) {
-        setLine("modelswap: swap rejected");
-        setTone("bad");
+        publishStatus("modelswap: swap rejected", "bad");
         context.ui.toast.show({
           title: "ModelSwap",
           message: `Swap to ${model} rejected: ${err instanceof Error ? err.message : String(err)}`,
@@ -273,12 +288,10 @@ export default Plugin.define({
       }
 
       if (verified) {
-        setLine(`modelswap: ${model} ✓`);
-        setTone("ok");
+        publishStatus(`modelswap: ${model} ✓`, "ok");
         context.ui.toast.show({ title: "ModelSwap", message: `${model} loaded and verified`, variant: "success" });
       } else {
-        setLine(`modelswap: ${model} (unverified)`);
-        setTone("bad");
+        publishStatus(`modelswap: ${model} (unverified)`, "bad");
         context.ui.toast.show({
           title: "ModelSwap",
           message: `Could not verify ${model} within ${Math.round(readyTimeoutMs / 1000)}s — prompts pass through to whatever is loaded`,
@@ -360,6 +373,10 @@ export default Plugin.define({
       bindings: ["modelswap.swap", "modelswap.status"],
     }));
 
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (slotUnregister) slotUnregister();
+      slotUnregister = null;
+    };
   },
 });

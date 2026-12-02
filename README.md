@@ -139,8 +139,8 @@ override where that probe goes (by default it is read from
 
 ## TUI integration
 
-The plugin ships a TUI part (`./tui` export, loaded automatically next to the
-server part). It talks to the same control service and adds:
+The plugin ships a TUI part (`./tui` export — `src/tui.ts`, loaded automatically
+next to the server part). It talks to the same control service and adds:
 
 - **Footer status line** — `modelswap: <active> ✓` (ready),
   `modelswap: swapping → <active>…` (in flight), `modelswap: offline`
@@ -153,6 +153,17 @@ server part). It talks to the same control service and adds:
   direct probe) and reports via toast.
 - **`/ms-status`** — detailed status dialog: service state, active model,
   loaded alias, plus what llama-server reports directly.
+
+Implementation notes (OpenCode 2.3.x hosts): the TUI part is deliberately a
+plain `.ts` file with **no JSX syntax** — the host transpiles it with Bun,
+whose default TSX transform resolves the `react/jsx-runtime` module, which is
+not installed here, so a `.tsx` file fails to import and silently disappears.
+The footer element is instead built by calling `jsx()` directly from
+`@opentui/solid/jsx-runtime`. Likewise, no solid-js signals are used: slot
+claims are rendered by the host realm (`createComponent` under the host's
+Solid root) and only once per claim creation, so signals written by the plugin
+are never tracked there — status changes dispose the previous claim and
+register a fresh one whose closure captures the current text.
 
 ## CLI
 
