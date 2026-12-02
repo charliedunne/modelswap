@@ -142,11 +142,6 @@ override where that probe goes (by default it is read from
 The plugin ships a TUI part (`./tui` export — `src/tui.ts`, loaded automatically
 next to the server part). It talks to the same control service and adds:
 
-- **Footer status line** — `modelswap: <active> ✓` (ready),
-  `modelswap: swapping → <active>…` (in flight), `modelswap: offline`
-  (service unreachable). Polls `/status` every 5 s; when the service can't
-  confirm the server it falls back to a direct probe of the provider endpoint,
-  so a loopback-blind service never shows a false ✗.
 - **`/swap [model]`** — request a swap from the prompt. With no argument it
   opens a picker dialog listing every managed model (alias · ctx · vision).
   It waits until the exact alias is verified loaded (service `/status` or
@@ -155,15 +150,18 @@ next to the server part). It talks to the same control service and adds:
   loaded alias, plus what llama-server reports directly.
 
 Implementation notes (OpenCode 2.3.x hosts): the TUI part is deliberately a
-plain `.ts` file with **no JSX syntax** — the host transpiles it with Bun,
-whose default TSX transform resolves the `react/jsx-runtime` module, which is
-not installed here, so a `.tsx` file fails to import and silently disappears.
-The footer element is instead built by calling `jsx()` directly from
-`@opentui/solid/jsx-runtime`. Likewise, no solid-js signals are used: slot
-claims are rendered by the host realm (`createComponent` under the host's
-Solid root) and only once per claim creation, so signals written by the plugin
-are never tracked there — status changes dispose the previous claim and
-register a fresh one whose closure captures the current text.
+plain `.ts` file with **no JSX syntax** and **no slot claims**. The host
+transpiles the module with Bun, whose default TSX transform resolves
+`react/jsx-runtime`, which is not installed here — a `.tsx` module fails to
+import and silently disappears. Separately, `home.footer.status` slot claims
+are rendered by the host realm via `createComponent`, but the claim's render
+function executes in the plugin's own realm where no renderer context exists,
+so any `jsx()`/`createElement()` call there throws `No renderer found` and is
+silently swallowed by the host's PluginBoundary. The only features an
+external plugin can reliably register on this host are host-realm features:
+keymap commands, dialogs and toasts — which is exactly what the TUI part uses.
+If a future host makes slot rendering realm-safe, the footer can be added
+back (see PLAN.md change log).
 
 ## CLI
 

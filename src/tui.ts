@@ -3,33 +3,30 @@
  *
  * Companion to the server part (src/index.ts). It talks to the same control
  * service and adds:
- *   - a footer status line ("modelswap: <active> ✓" / "swapping → …" /
- *     "offline") that polls GET /status every few seconds, falling back to a
- *     direct probe of the provider endpoint when the service is blind or down;
  *   - `/swap [model]` — request a swap (no argument opens a picker dialog);
  *   - `/ms-status`    — detailed status in a dialog.
  *
  * Design rules mirror the server part: never crash the TUI; every I/O call is
- * wrapped in try/catch and degrades to a dimmed "offline" line.
+ * wrapped in try/catch and degrades to toasts.
  *
- * Notes on implementation (OpenCode 2.3.x hosts):
- *   - No JSX syntax is used anywhere. The host transpiles this file with Bun;
- *     its default TSX transform resolves the `react/jsx-runtime` module,
- *     which is not installed, so a `.tsx` file fails to import and every
- *     feature disappears. The footer element is built by calling `jsx()`
- *     directly, which needs no transform pass and no `react` dependency.
- *   - No solid-js signals are used either. Slot claims are rendered by the
- *     host realm (`createComponent` in the host's Solid root) exactly once per
- *     claim creation, so a signal written here is never tracked there — the
- *     footer would render its initial value and never update. Instead, every
- *     poll tick that changes the status disposes the previous claim and
- *     registers a new one whose closure captures the current string.
+ * Implementation notes (OpenCode 2.3.x hosts):
+ *   - No JSX syntax anywhere: the host transpiles this module with Bun, whose
+ *     default TSX transform resolves `react/jsx-runtime`, which is not
+ *     installed here, so a .tsx module fails to import and every feature
+ *     disappears silently (desired=14, no log line). It is a plain .ts file.
+ *   - No slot claims (footer) either. Slot claims are rendered by the host
+ *     realm via `createComponent`; slot claim renders run through the
+ *     plugin's own realm, where no renderer context is ever provided, so a
+ *     `jsx()`/`createElement()` call there throws "No renderer found" and is
+ *     silently swallowed by the host's PluginBoundary. External plugins on
+ *     this host can therefore only use host-realm features: keymap commands,
+ *     dialogs and toasts — which is what this file uses. If a future host
+ *     makes slot rendering realm-safe, the footer can be added back.
  */
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { jsx } from "@opentui/solid/jsx-runtime";
 import { Plugin } from "@opencode/plugin/tui";
 
 // ---------------------------------------------------------------------------
@@ -111,8 +108,6 @@ function readProviderBaseUrl(configPath: string, providerID: string): string | n
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-type Tone = "ok" | "busy" | "bad";
-
 // ---------------------------------------------------------------------------
 // Plugin
 // ---------------------------------------------------------------------------
@@ -163,83 +158,6 @@ export default Plugin.define({
       }
     }
 
-    // -- Footer status line --------------------------------------------------
-
-    const theme = context.theme as { text?: { base?: string; muted?: string } };
-    const fgBase = theme.text?.base;
-    const fgMuted = theme.text?.muted ?? fgBase;
-
-    let lastLine = "";
-    let lastTone: Tone = "busy";
-    let slotUnregister: (() => void) | null = null;
-
-    /** Replace the footer claim after a status change (see file header). */
-    function publishStatus(line: string, tone: Tone): void {
-      if (line === lastLine && tone === lastTone) return;
-      lastLine = line;
-      lastTone = tone;
-      const fg = tone === "ok" ? fgBase : fgMuted;
-      if (slotUnregister) {
-        slotUnregister();
-        slotUnregister = null;
-      }
-      slotUnregister = context.ui.slot({
-        append: "home.footer.status",
-        render: () => jsx("text", { fg, children: line }),
-      });
-    }
-
-    /** Alias of a managed model per GET /models. Null when it can't be read. */
-    async function aliasFor(name: string): Promise<string | null> {
-      try {
-        const models = (await api("GET", "/models")) as DiscoveredModel[];
-        return models.find((m) => m.name === name)?.alias ?? null;
-      } catch {
-        return null;
-      }
-    }
-
-    let refreshing = false;
-    async function refresh(): Promise<void> {
-      if (refreshing) return;
-      refreshing = true;
-      try {
-        const st = (await api("GET", "/status")) as Status;
-        if (st.state === "loading") {
-          publishStatus(`modelswap: swapping → ${st.active ?? "?"}…`, "busy");
-        } else {
-          // What is the server actually serving? The service's own view first,
-          // then a direct probe — same precedence as the gate, so a
-          // loopback-blind service never shows a false ✗.
-          let loaded = st.ready ? st.loadedModel : null;
-          if (!loaded) loaded = await probeLoaded();
-          const alias = st.active ? await aliasFor(st.active) : null;
-          if (loaded && (!alias || loaded === alias)) {
-            publishStatus(`modelswap: ${st.active ?? loaded} ✓`, "ok");
-          } else if (st.state === "error") {
-            publishStatus(`modelswap: ${st.active ?? "service"} ✗`, "bad");
-          } else if (loaded) {
-            publishStatus(`modelswap: ${loaded}`, "busy");
-          } else {
-            publishStatus(st.active ? `modelswap: ${st.active}` : "modelswap: idle", "busy");
-          }
-        }
-      } catch {
-        // Service unreachable — the server itself may still be up.
-        const loaded = await probeLoaded();
-        if (loaded) {
-          publishStatus(`modelswap: ${loaded} (service offline)`, "busy");
-        } else {
-          publishStatus("modelswap: offline", "bad");
-        }
-      } finally {
-        refreshing = false;
-      }
-    }
-
-    const timer = setInterval(refresh, 5_000);
-    void refresh();
-
     // -- /swap ----------------------------------------------------------------
 
     /** Request a swap and wait until the exact alias is verified loaded. */
@@ -252,13 +170,11 @@ export default Plugin.define({
         /* probe fallback disabled when the inventory can't be read */
       }
 
-      publishStatus(`modelswap: swapping → ${model}…`, "busy");
       context.ui.toast.show({ title: "ModelSwap", message: `Swapping to ${model}…`, variant: "info" });
 
       try {
         await api("POST", "/swap", { model });
       } catch (err) {
-        publishStatus("modelswap: swap rejected", "bad");
         context.ui.toast.show({
           title: "ModelSwap",
           message: `Swap to ${model} rejected: ${err instanceof Error ? err.message : String(err)}`,
@@ -288,10 +204,8 @@ export default Plugin.define({
       }
 
       if (verified) {
-        publishStatus(`modelswap: ${model} ✓`, "ok");
         context.ui.toast.show({ title: "ModelSwap", message: `${model} loaded and verified`, variant: "success" });
       } else {
-        publishStatus(`modelswap: ${model} (unverified)`, "bad");
         context.ui.toast.show({
           title: "ModelSwap",
           message: `Could not verify ${model} within ${Math.round(readyTimeoutMs / 1000)}s — prompts pass through to whatever is loaded`,
@@ -372,11 +286,5 @@ export default Plugin.define({
       ],
       bindings: ["modelswap.swap", "modelswap.status"],
     }));
-
-    return () => {
-      clearInterval(timer);
-      if (slotUnregister) slotUnregister();
-      slotUnregister = null;
-    };
   },
 });
