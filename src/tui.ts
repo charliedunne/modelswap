@@ -115,6 +115,12 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export default Plugin.define({
   id: "modelswap.tui",
   setup(context) {
+    // DEBUG: startup probe — remove once the plugin load path is confirmed.
+    try {
+      context.ui.toast.show({ title: "ModelSwap", message: "TUI plugin loaded", variant: "success" });
+    } catch {
+      /* non-fatal */
+    }
     const opts = (context.options ?? {}) as TuiOptions;
     const controlUrl = (opts.controlUrl ?? "").replace(/\/+$/, "");
     if (!controlUrl) return; // server part logs the missing-option warning
