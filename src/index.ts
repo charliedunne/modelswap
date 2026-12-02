@@ -98,6 +98,8 @@ interface Status {
   pid: number | null;
   state: "idle" | "loading" | "ready" | "error";
   message: string;
+  /** GPU layer offload ratio from llama-server log, e.g. "66/66". Null when unavailable. */
+  gpuLayers?: string | null;
 }
 
 /** Why the gate let a prompt through without verifying the exact model. */

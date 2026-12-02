@@ -77,6 +77,8 @@ interface Status {
   pid: number | null;
   state: "idle" | "loading" | "ready" | "error";
   message: string;
+  /** GPU layer offload ratio from llama-server log, e.g. "66/66". Null when unavailable. */
+  gpuLayers?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,6 +315,11 @@ export default Plugin.define({
                 `service : active=${st.active ?? "-"} state=${st.state} ready=${st.ready} serverUp=${st.serverUp}`,
                 `loaded  : ${st.loadedModel ?? "-"}`,
               );
+              if (st.gpuLayers) {
+                parts.push(`gpu     : ${st.gpuLayers} layers offloaded`);
+              } else if (st.ready) {
+                parts.push("gpu     : layer info not available");
+              }
               if (st.message) parts.push(`message : ${st.message}`);
             } catch {
               parts.push(`service : UNREACHABLE at ${controlUrl}`);
