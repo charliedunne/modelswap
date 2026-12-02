@@ -4,16 +4,23 @@
   "description": "OpenCode plugin that swaps the model loaded in a remote llama-server whenever you pick a model via /models. The Windows control service is the source of truth: every .bat in its models dir becomes a selectable model.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tui": "./src/tui.tsx"
   },
   "files": [
-    "src"
+    "src",
+    "bin"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@opencode/plugin": "latest"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
