@@ -66,8 +66,9 @@ STATE = {
     "gpuLayers": None, # e.g. "66/66" from llama-server log, or None
 }
 
-LOG_PATH = os.path.join(HERE, "llama-server.log")
-PREV_LOG_PATH = os.path.join(HERE, "llama-server.prev.log")
+# Log path for GPU layer parsing; configurable via config.json (default: same dir as service)
+LOG_PATH = os.path.abspath(os.path.join(HERE, CONFIG.get("log_path", "llama-server.log")))
+PREV_LOG_PATH = LOG_PATH + ".prev"
 
 SWAP_LOCK = threading.Lock()  # only one swap at a time
 
