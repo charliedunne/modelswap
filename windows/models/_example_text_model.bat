@@ -8,7 +8,7 @@ set ROOT=C:\AI\models
 
 .\llama-b12500-bin-win-cuda-13.5-x64\llama-server.exe ^
 --model "%ROOT%\Your-Text-Model\your-text-model.gguf" ^
---host 0.0.0.0 ^
+--host 192.168.1.10 ^
 --port 8080 ^
 --ctx-size 65536 ^
 --n-predict 8192 ^

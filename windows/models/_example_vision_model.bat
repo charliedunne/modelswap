@@ -9,7 +9,7 @@ set ROOT=C:\AI\models
 .\llama-b12500-bin-win-cuda-13.5-x64\llama-server.exe ^
 --model "%ROOT%\Your-Vision-Model\your-vision-model.gguf" ^
 --mmproj "%ROOT%\Your-Vision-Model\mmproj-model-f16.gguf" ^
---host 0.0.0.0 ^
+--host 192.168.1.10 ^
 --port 8080 ^
 --ctx-size 32768 ^
 --n-predict 4096 ^

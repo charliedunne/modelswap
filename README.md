@@ -46,10 +46,11 @@ opencode (/models pick) ──event──► ModelSwap plugin ──POST /swap�
     - Use paths relative to the models folder (the service runs each bat with
       that folder as its working directory); different configs may use different
       llama-server versions, so each bat is self-contained.
-    - Bind `--host 0.0.0.0` (recommended): the service probes `127.0.0.1:8080`,
-      so a specifically-bound IP makes it report `serverUp: false`. The plugin's
-      direct readiness probe copes with that, but an accurate `/status` is nicer
-      (see "Direct readiness probe" below).
+    - Bind `--host <your-LAN-IP>` (e.g. `192.168.1.10`): do NOT use `0.0.0.0` —
+      that exposes the unauthenticated API on every interface. Set `health_url`
+      and `models_url` in config.json to the same LAN IP so the service can
+      probe readiness over the same interface OpenCode uses (see "Direct
+      readiness probe" below).
    - Give each bat a **unique** `--alias` — it is what `/v1/models` reports and what
      the plugin verifies after each swap. It also becomes the model's display name.
    - Files starting with `_` are ignored by the service (use for templates).
@@ -128,12 +129,21 @@ fallback**: live discovery always replaces it. Keep it in sync with your bats so
 
 ### Direct readiness probe (loopback-blind services)
 
-The control service probes llama-server on loopback by default. If your server
-binds a specific LAN IP instead of `0.0.0.0`, that probe always fails and the
-service reports `serverUp: false` even though the server is perfectly reachable.
-The gate handles this: whenever the service can't confirm readiness, it probes
-the provider endpoint OpenCode itself uses for chat (`GET {baseURL}/models`) and
-treats a matching alias as ready — no swap, no stall. Set `providerBaseUrl` to
+The control service probes llama-server on loopback (`127.0.0.1:8080`) by default.
+If your server binds a specific LAN IP instead, that probe fails and the service
+reports `serverUp: false` even though the server is perfectly reachable. Two
+ways to fix it:
+
+1. **Preferred** — keep the LAN IP binding (more secure) and edit `config.json`
+   next to `control_service.py`: set `health_url` and `models_url` to the same
+   LAN IP (e.g. `http://192.168.1.10:8080/health`). The service then probes over
+   the same interface OpenCode uses.
+2. **Alternative** — bind `--host 0.0.0.0` in the bats (exposes the unauthenticated
+   API on every interface — not recommended) and keep the default loopback probe.
+
+The gate handles either case: whenever the service can't confirm readiness, it
+probes the provider endpoint OpenCode itself uses for chat (`GET {baseURL}/models`)
+and treats a matching alias as ready — no swap, no stall. Set `providerBaseUrl` to
 override where that probe goes (by default it is read from
 `provider.<providerID>.options.baseURL` in opencode.json).
 
