@@ -14,6 +14,9 @@ rem    a model by killing this process tree.
 rem  * Parsed flags: --alias (unique display name + exact swap verification),
 rem    --ctx-size/-c (context limit), --n-predict (output limit, default 8192),
 rem    --mmproj (marks the model as vision).
+rem  * Use --log-file to write llama-server output to a log file — the control
+rem    service parses it for GPU layer offload info. The path should match
+rem    the "log_path" in config.json (relative to the service directory).
 rem ---------------------------------------------------------------------------
 .\llama-b12500-bin-win-cuda-13.5-x64\llama-server.exe ^
 --model "_models\YourModel\your-model.gguf" ^
@@ -21,4 +24,5 @@ rem ---------------------------------------------------------------------------
 --port 8080 ^
 --ctx-size 32768 ^
 --n-predict 8192 ^
---alias Your-Unique-Alias
+--alias Your-Unique-Alias ^
+--log-file ..\llama-server.log

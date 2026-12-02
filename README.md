@@ -53,11 +53,16 @@ opencode (/models pick) ──event──► ModelSwap plugin ──POST /swap�
       readiness probe" below).
    - Give each bat a **unique** `--alias` — it is what `/v1/models` reports and what
      the plugin verifies after each swap. It also becomes the model's display name.
+   - Use **`--log-file`** to write llama-server output to a log file (e.g.
+     `--log-file ..\\llama-server.log`). The control service parses this file for
+     GPU layer offload info shown in `/ms-status`. The path should match `log_path`
+     in `config.json`.
    - Files starting with `_` are ignored by the service (use for templates).
    - See `windows/models/_template.bat` and `windows/models/README.md`.
 3. Copy `config.example.json` to `config.json`; set `port`, `models_dir`, and
    `token` (same token as on the OpenCode side; optional `default_model` auto-loads
-   at service start).
+   at service start). Also set `log_path` to point at the log file your bats write
+   (e.g. `"../llama-server.log"`) — the service parses it for GPU layer info.
 4. Add a Windows Firewall LAN allow-rule for TCP 8790 (inbound, private/LAN scope).
 5. Run `install-task.ps1` (register an *At log on* scheduled task running
    `run-loop.bat`, which restarts the service on crash).
@@ -68,7 +73,7 @@ opencode (/models pick) ──event──► ModelSwap plugin ──POST /swap�
 | Method | Path     | Returns                                                        | Auth |
 |--------|----------|----------------------------------------------------------------|------|
 | GET    | `/health`| `{ok:true}`                                                    | no   |
-| GET    | `/status`| `{active, ready, serverUp, loadedModel, pid, state, message}`  | yes  |
+| GET    | `/status`| `{active, ready, serverUp, loadedModel, pid, state, message, gpuLayers}` | yes  |
 | GET    | `/models`| `[{name, bat, alias, ctxSize, output, vision}]`                | yes  |
 | POST   | `/swap`   | `202 {started:true, model}` (body: `{"model":"<id>"}`)         | yes  |
 
@@ -157,7 +162,8 @@ next to the server part). It talks to the same control service and adds:
   It waits until the exact alias is verified loaded (service `/status` or
   direct probe) and reports via toast.
 - **`/ms-status`** — detailed status dialog: service state, active model,
-  loaded alias, plus what llama-server reports directly.
+  loaded alias, GPU layer offload info (from the llama-server log), plus what
+  llama-server reports directly.
 
 Implementation notes (OpenCode 2.3.x hosts): the TUI part is deliberately a
 plain `.ts` file with **no JSX syntax** and **no slot claims**. The host
