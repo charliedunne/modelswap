@@ -42,6 +42,9 @@ def load_config():
         "default_model": None,
         "ready_timeout_s": 300,
         "poll_interval_s": 1.0,
+        # Path to llama-server log file (relative to HERE or absolute).
+        # Used to parse GPU layer offload info. Match this with --log-file in your bat files.
+        "log_path": "llama-server.log",
     }
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -63,13 +66,39 @@ STATE = {
     "pid": None,       # PID of the launched process tree (cmd.exe) or None
     "state": "idle",   # idle | loading | ready | error
     "message": "",     # human-readable detail / last error
+    "gpuLayers": None, # e.g. "66/66" from llama-server log, or None
 }
+
+# Log path for GPU layer parsing; configurable via config.json (default: same dir as service)
+LOG_PATH = os.path.abspath(os.path.join(HERE, CONFIG.get("log_path", "llama-server.log")))
+PREV_LOG_PATH = LOG_PATH + ".prev"
 
 SWAP_LOCK = threading.Lock()  # only one swap at a time
 
 
 def log(msg):
     print("[modelswap] %s" % msg, flush=True)
+
+
+def rotate_logs():
+    """Rotate llama-server logs: current -> .prev, discarding older .prev."""
+    if os.path.exists(LOG_PATH):
+        if os.path.exists(PREV_LOG_PATH):
+            os.remove(PREV_LOG_PATH)
+        os.rename(LOG_PATH, PREV_LOG_PATH)
+
+
+def parse_gpu_layers():
+    """Return 'X/Y' string from the current log, or None if not found."""
+    try:
+        with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.search(r"offloaded\s+(\d+)\/(\d+)\s+layers?\s+to\s+GPU", line)
+                if m:
+                    return "%s/%s" % (m.group(1), m.group(2))
+    except Exception:
+        pass
+    return None
 
 
 def probe_health():
@@ -190,9 +219,11 @@ def readiness_poller(model_key):
             if STATE["active"] != model_key:
                 return  # superseded by a newer swap
         if probe_health():
+            gpu_layers = parse_gpu_layers()
             with STATE_LOCK:
-                STATE.update(ready=True, serverUp=True, state="ready", message="")
-            log("model %s ready" % model_key)
+                STATE.update(ready=True, serverUp=True, state="ready", message="",
+                             gpuLayers=gpu_layers)
+            log("model %s ready (gpu layers: %s)" % (model_key, gpu_layers or "unknown"))
             return
         with STATE_LOCK:
             STATE["serverUp"] = False
@@ -201,6 +232,7 @@ def readiness_poller(model_key):
                 STATE.update(
                     ready=False, serverUp=False, state="error",
                     message="timed out waiting for %s" % model_key,
+                    gpuLayers=None,
                 )
             log("model %s NOT ready (timeout)" % model_key)
             return
@@ -230,10 +262,11 @@ def do_swap(model_key):
     log("swap -> %s (%s)" % (model_key, bat_path))
     with STATE_LOCK:
         STATE.update(active=model_key, ready=False, serverUp=False, pid=None,
-                     state="loading", message="stopping previous model")
+                     state="loading", message="stopping previous model", gpuLayers=None)
 
     kill_current()
     wait_port_free()
+    rotate_logs()
 
     creationflags = 0
     if os.name == "nt":

@@ -29,6 +29,10 @@ and its model disappears.
 - **Unique `--alias` per bat** — llama-server reports the alias as the model name at
   `/v1/models`; the plugin verifies after each swap that the *exact* expected model
   loaded. Never reuse an alias across bats.
+- **`--log-file`** — write llama-server output to a log file. The control service
+  parses this file for GPU layer offload info and exposes it via `/status`. The
+  path should match the `log_path` setting in `config.json` (relative to the
+  service directory, or absolute). Example: `--log-file ..\llama-server.log`.
 - **Files starting with `_` are ignored** (this is how `_template.bat` stays out of
   the model list).
 
@@ -42,3 +46,4 @@ The control service parses every bat for `GET /models`:
 | `--n-predict N` | `output` | default 8192 when absent |
 | `--mmproj …` (presence) | `vision` | informational |
 | `--alias NAME` | `alias` | display name + exact-model verification |
+| `--log-file` | (not parsed) | path to llama-server log; read by the service for GPU layer info |
