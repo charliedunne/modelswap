@@ -42,6 +42,9 @@ def load_config():
         "default_model": None,
         "ready_timeout_s": 300,
         "poll_interval_s": 1.0,
+        # Path to llama-server log file (relative to HERE or absolute).
+        # Used to parse GPU layer offload info. Match this with --log-file in your bat files.
+        "log_path": "llama-server.log",
     }
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
